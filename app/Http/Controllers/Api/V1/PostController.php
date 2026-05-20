@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StorePostRequest;
 use App\Http\Requests\UpdatePostRequest;
 use App\Http\Traits\ApiResponseTrait;
+use App\Jobs\SendNotificationJob;
 use App\Models\Post;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -122,6 +123,7 @@ class PostController extends Controller
         return $this->successResponse(null, 'Post deleted successfully');
     }
 
+
     // Toggle like on post
     public function toggleLike(Request $request, Post $post): JsonResponse
     {
@@ -136,6 +138,17 @@ class PostController extends Controller
             $post->likes()->create(['user_id' => $user->id]);
             $post->increment('likes_count');
             $message = 'Post liked successfully';
+
+            // Notify post owner (only if not liking own post)
+            if ($post->user_id !== $user->id) {
+                SendNotificationJob::dispatch(
+                    $post->user_id,
+                    'like',
+                    'Someone liked your post',
+                    "{$user->name} liked your post \"{$post->title}\"",
+                    ['post_id' => $post->id]
+                );
+            }
         }
 
         return $this->successResponse([
